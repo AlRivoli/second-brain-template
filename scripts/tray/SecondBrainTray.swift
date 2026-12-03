@@ -8,8 +8,11 @@
 // `SecondBrainTray --self-test` prints what the menu would show and the exact commands, then exits 0.
 //
 // Security notes:
-// - Every launchd label and command comes from the fixed lists below. Nothing read from launchctl, the network or
-//   the menu is used to build a label or a command; launchctl output is only parsed for numbers.
+// - Every launchd label and command comes from the fixed lists below. The only label part not fixed here is the
+//   prefix of the vault's jobs (config.json "etichetta", e.g. "com.example.second-brain"): it is taken from the name
+//   of the dashboard plist in ~/Library/LaunchAgents and accepted only if it matches [A-Za-z0-9-] segments joined by
+//   dots and ends in "second-brain". Nothing read from launchctl, the network or the menu is used to build a label or
+//   a command; launchctl output is only parsed for numbers.
 // - The health check talks only to 127.0.0.1:8765, with no proxy.
 // - Notifications go through /usr/bin/osascript with the text passed as argv, never spliced into the script.
 //   (UNUserNotificationCenter needs an app bundle with a bundle id; a bare swiftc binary has none and the call fails.)
@@ -18,6 +21,19 @@ import AppKit
 import Foundation
 
 let prefix = "second-brain"
+// Label prefix of the vault's jobs, the same one genera_plist.py builds from config.json "etichetta".
+// The tray itself keeps "second-brain.tray" and its binary stays under Application Support/second-brain.
+let jobPrefix: String = {
+    let agents = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents")
+    let suffix = ".dashboard.plist"
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: agents.path)) ?? []
+    let valid = try! NSRegularExpression(pattern: "^([A-Za-z0-9-]+\\.)*second-brain$")
+    let found = names.filter { $0.hasSuffix(suffix) }
+        .map { String($0.dropLast(suffix.count)) }
+        .filter { valid.firstMatch(in: $0, range: NSRange($0.startIndex..., in: $0)) != nil }
+        .sorted()
+    return found.first(where: { $0 != prefix }) ?? found.first ?? prefix
+}()
 let dashboardURL = URL(string: "http://127.0.0.1:8765/")!
 // Cheapest GET of the dashboard (reads config.json only). URLSession sends Host 127.0.0.1:8765, which the server allows.
 let healthURL = URL(string: "http://127.0.0.1:8765/api/moduli")!
@@ -30,10 +46,10 @@ let launchctlPath = "/bin/launchctl"
 let uid = getuid()
 
 func domainTarget() -> String { "gui/\(uid)" }
-func serviceTarget(_ job: String) -> String { "gui/\(uid)/\(prefix).\(job)" }
+func serviceTarget(_ job: String) -> String { "gui/\(uid)/\(jobPrefix).\(job)" }
 func dashboardPlist() -> String {
     FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/LaunchAgents/\(prefix).dashboard.plist").path
+        .appendingPathComponent("Library/LaunchAgents/\(jobPrefix).dashboard.plist").path
 }
 
 // The launchctl argument lists. The menu actions and --self-test both use these, so --self-test prints what a click runs.

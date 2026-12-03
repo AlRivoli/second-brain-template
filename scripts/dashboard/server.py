@@ -2129,6 +2129,7 @@ STATICI = {"/dashboard.js": ("dashboard.js", "text/javascript; charset=utf-8"),
            "/mappa.js": ("mappa.js", "text/javascript; charset=utf-8"),
            "/componenti.js": ("componenti.js", "text/javascript; charset=utf-8"),
            "/orchestratore.js": ("orchestratore.js", "text/javascript; charset=utf-8"),
+           "/costi.js": ("costi.js", "text/javascript; charset=utf-8"),
            "/markdown-it.min.js": ("markdown-it.min.js", "text/javascript; charset=utf-8"),
            "/dashboard.css": ("dashboard.css", "text/css; charset=utf-8")}
 
@@ -2512,6 +2513,15 @@ class Gestore(BaseHTTPRequestHandler):
     def _errore(self, codice, messaggio):
         self._json({"errore": messaggio}, codice)
 
+    def _orchestratore_statistiche(self):
+        """Costi dello smistatore: i giorni vengono da una lista fissa, mai da testo libero."""
+        try:
+            giorni = orchestratore_modulo.giorni_da_query(self.path.partition("?")[2])
+        except ValueError:
+            self._errore(400, "giorni")
+            return
+        self._json(orchestratore_modulo.dati_statistiche(VAULT, giorni))
+
     def _orchestratore_config(self):
         """Cambi alle impostazioni dell'orchestratore: la richiesta passa per config_argv (tabella fissa) e poi per lo smistatore."""
         try:
@@ -2601,6 +2611,8 @@ class Gestore(BaseHTTPRequestHandler):
         elif percorso in STATICI:
             nome, tipo = STATICI[percorso]
             self._invia((HERE / nome).read_bytes(), tipo)
+        elif percorso == "/api/orchestratore/statistiche":
+            self._orchestratore_statistiche()
         elif percorso in ROTTE_JSON:
             self._json(ROTTE_JSON[percorso]())
         elif percorso.startswith("/api/post/immagine/"):

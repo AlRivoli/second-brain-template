@@ -290,6 +290,56 @@ class PercorsoGuidatoTest(unittest.TestCase):
             self.assertFalse([q for q in domande if q.startswith("work-settings")])
             self.assertEqual([c for c in comandi if c[0] == "claude"], [])
 
+    def test_work_settings_un_percorso_di_rete_non_si_tocca_nemmeno(self):
+        for sorgente in (r"\\host\share", "//host/share", r"\\?\UNC\host\share", r"\\.\pipe\x"):
+            with self.subTest(sorgente=sorgente), mock.patch.object(Path, "is_dir", side_effect=AssertionError("touched")):
+                with self.assertRaises(ValueError):
+                    setup.moduli.valida_sorgente(sorgente)
+
+    def test_work_settings_caratteri_invisibili_o_ref_con_punti_si_rifiutano(self):
+        for sorgente in ("owner/repo\u202e", "owner/re\u200bpo", "owner/repo#v1\u2028x", "owner/repo#x/../..", "owner/repo\x9b"):
+            with self.subTest(sorgente=sorgente), self.assertRaises(ValueError):
+                setup.moduli.valida_sorgente(sorgente)
+
+    def test_riga_second_brain_riconosce_anche_le_varianti_gia_scritte(self):
+        for gia in (b"- Second brain: /x\n", b"**Second Brain:** /x\n", b"  second brain : /x\n"):
+            with self.subTest(gia=gia), tempfile.TemporaryDirectory() as t:
+                d = self.vault_ws(t, claude_md=b"registra-piano\n" + gia)
+                _, domande, uscita = self.esegui_ws(d, lambda testo: True)
+                self.assertIn("already has", uscita)
+                self.assertEqual((d / "casa" / ".claude" / "CLAUDE.md").read_bytes(), b"registra-piano\n" + gia)
+
+    def test_riga_second_brain_ogni_volta_una_copia_nuova(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = self.vault_ws(t, claude_md=b"registra-piano\n")
+            cartella = d / "casa" / ".claude"
+            (cartella / "CLAUDE.md.bak-second-brain").write_bytes(b"old backup\n")
+            self.esegui_ws(d, lambda testo: testo.startswith("work-settings: add this line"))
+            self.assertEqual((cartella / "CLAUDE.md.bak-second-brain").read_bytes(), b"old backup\n")
+            self.assertEqual((cartella / "CLAUDE.md.bak-second-brain-1").read_bytes(), b"registra-piano\n")
+
+    def test_riga_second_brain_non_scrive_in_un_link(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = self.vault_ws(t)
+            vero = Path(t) / "dotfiles-CLAUDE.md"
+            vero.write_bytes(b"registra-piano\n")
+            (d / "casa" / ".claude").mkdir(parents=True)
+            try:
+                (d / "casa" / ".claude" / "CLAUDE.md").symlink_to(vero)
+            except OSError:
+                self.skipTest("no symlinks here")
+            _, domande, uscita = self.esegui_ws(d, lambda testo: True)
+            self.assertIn("is a link", uscita)
+            self.assertEqual(vero.read_bytes(), b"registra-piano\n")
+
+    def test_riga_second_brain_un_percorso_con_virgolette_non_si_propone(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = self.vault_ws(t, claude_md=b"registra-piano\n")
+            with mock.patch.object(Path, "resolve", lambda self: Path('/vault "x"')):
+                _, domande, uscita = self.esegui_ws(d, lambda testo: True)
+            self.assertIn("quotes, $ or invisible", uscita)
+            self.assertEqual((d / "casa" / ".claude" / "CLAUDE.md").read_bytes(), b"registra-piano\n")
+
 
 class MenuModelliTest(unittest.TestCase):
     def opzioni(self, scan, d):

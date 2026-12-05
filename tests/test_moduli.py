@@ -358,10 +358,10 @@ class WorkSettingsTest(unittest.TestCase):
                 lancia(d, {"nome": "Ada", "moduli": {"work-settings": {"attivo": True}}})
             passo.assert_not_called()  # --answers: the install commands are never even offered
             ws = json.loads((d / "config.json").read_text(encoding="utf-8"))["moduli"]["work-settings"]
-            self.assertEqual(ws["sorgente"], "AlRivoli/claude-work-settings-template#v0.2.1")
-            self.assertEqual(ws["harness"], {"attivo": True, "giorni_validita": 30, "plugin": "agent-harness"})
+            self.assertEqual(ws["sorgente"], "AlRivoli/claude-work-settings-template#10c0e205edc8ecc76ed988b7e3d8cf9f809273e5")
+            self.assertEqual(ws["harness"], {"attivo": True, "giorni_validita": 30})
             scheda = (d / "docs" / "work-settings.md").read_text(encoding="utf-8")
-            self.assertIn("claude plugin marketplace add AlRivoli/claude-work-settings-template#v0.2.1 --scope user", scheda)
+            self.assertIn("claude plugin marketplace add AlRivoli/claude-work-settings-template#10c0e205edc8ecc76ed988b7e3d8cf9f809273e5 --scope user", scheda)
             self.assertNotIn("{sorgente}", scheda)
 
     def test_una_sorgente_non_valida_ferma_tutto_prima_di_scrivere(self):

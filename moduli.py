@@ -106,6 +106,24 @@ def valida_cartella(nome):
     return "/".join(parti)
 
 
+# owner/repo with an optional #ref, as `claude plugin marketplace add` takes it. No spaces and no leading "-": the value becomes one
+# argument of a command (never through a shell), and a "-" in front would read as an option.
+SORGENTE_GITHUB = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\.{1,2}(?:#|$))[A-Za-z0-9._-]{1,100}(?:#[A-Za-z0-9][A-Za-z0-9._/-]{0,99})?")
+
+
+def valida_sorgente(valore):
+    """The work-settings marketplace source: `owner/repo[#ref]` or the absolute path of a folder that exists. ValueError otherwise.
+    Called on the wizard answer and again before running a command with it, because config.json can be edited by hand."""
+    v = str(valore).strip()
+    if not v or v.startswith("-") or re.search(r"[\x00-\x1f\x7f]", v):
+        raise ValueError("write owner/repo, owner/repo#tag or the absolute path of a folder")
+    if SORGENTE_GITHUB.fullmatch(v):
+        return v
+    if Path(v).is_absolute() and Path(v).is_dir():
+        return v
+    raise ValueError("%s: write owner/repo, owner/repo#tag or the absolute path of a folder that exists" % v)
+
+
 def regole_deny(cartella):
     base = cartella.split("/")[-1]
     return ["Read(/%s/**)" % cartella, "Edit(/%s/**)" % cartella, "Bash(*%s*)" % base]
